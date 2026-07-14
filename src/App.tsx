@@ -96,9 +96,11 @@ export default function App() {
   // Load Custom layouts on mount
   useEffect(() => {
     const saved = localStorage.getItem("remote_gamepad_custom_layouts");
+    let loadedLayouts = SEED_CUSTOM_LAYOUTS;
     
     if (saved) {
-      setCustomLayouts(JSON.parse(saved));
+      loadedLayouts = JSON.parse(saved);
+      setCustomLayouts(loadedLayouts);
     } else {
       setCustomLayouts(SEED_CUSTOM_LAYOUTS);
       localStorage.setItem("remote_gamepad_custom_layouts", JSON.stringify(SEED_CUSTOM_LAYOUTS));
@@ -106,6 +108,17 @@ export default function App() {
 
     setIsPro(true);
     localStorage.setItem("remote_gamepad_is_pro", "true");
+
+    // Auto connect if room parameter exists in URL
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get("room") || params.get("code");
+    if (roomParam && roomParam.length === 6) {
+      const code = roomParam.toUpperCase();
+      handleConnect(code);
+      // Auto-open the first layout immediately so they can play instantly
+      const active = loadedLayouts[0] || SEED_CUSTOM_LAYOUTS[0];
+      setActiveLayout(active);
+    }
   }, []);
 
   const saveCustomLayouts = (newLayouts: GamepadLayout[]) => {

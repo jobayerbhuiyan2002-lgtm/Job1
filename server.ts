@@ -20,6 +20,18 @@ async function startServer() {
 
   app.use(express.json());
 
+  // CORS middleware to support standalone PC HTML companion cross-origin requests
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, PATCH, DELETE");
+    res.setHeader("Access-Control-Allow-Headers", "X-Requested-With,content-type,Authorization");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    if (req.method === "OPTIONS") {
+      return res.sendStatus(200);
+    }
+    next();
+  });
+
   // Store active rooms and clients
   const rooms = new Map<string, { gamepad?: WebSocket; receiver?: WebSocket }>();
 
@@ -938,6 +950,16 @@ Enjoy playing games with zero border distraction!`;
 
     initJoystick('left-joystick-container', 'L_STICK');
     initJoystick('right-joystick-container', 'R_STICK');
+
+    // Auto-connect on load if room or code parameter exists in URL
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room') || params.get('code');
+      if (roomParam && roomParam.length === 6) {
+        roomInput.value = roomParam.toUpperCase();
+        connectBtn.click();
+      }
+    });
   </script>
 </body>
 </html>`;
@@ -1082,17 +1104,67 @@ class GamepadReceiverApp:
     <div class="lg:col-span-7 space-y-6">
       
       <!-- Room Code Input Card -->
-      <div id="pairing-card" class="bg-[#140C0B] border border-[#2D1B1B] p-6 rounded-3xl shadow-xl space-y-4">
-        <div>
-          <h3 class="text-xs font-black uppercase tracking-widest text-[#DC2626] space-grotesk">Link Mobile Device</h3>
-          <p class="text-[11px] text-white/50 mt-1">Enter your 6-digit Room Code to form a high-speed secure socket pipe with your phone controller.</p>
+      <div id="pairing-card" class="bg-[#140C0B] border border-[#2D1B1B] p-6 rounded-3xl shadow-xl space-y-5">
+        <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 border-b border-[#2D1B1B] pb-3">
+          <div>
+            <h3 class="text-xs font-black uppercase tracking-widest text-[#DC2626] space-grotesk">Link Mobile Device</h3>
+            <p class="text-[10px] text-white/40 mt-0.5">Select a pairing option below to connect your mobile gamepad.</p>
+          </div>
+          
+          <!-- Pairing Mode Selector Tabs -->
+          <div class="flex bg-black/40 p-1 rounded-xl border border-[#2D1B1B] self-start sm:self-auto shrink-0">
+            <button id="tab-host-btn" class="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg bg-red-600 text-white transition-all cursor-pointer">
+              Option 1: Show Code & QR
+            </button>
+            <button id="tab-client-btn" class="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg text-white/50 hover:text-white transition-all cursor-pointer">
+              Option 2: Enter Code
+            </button>
+          </div>
         </div>
 
-        <div class="flex gap-3">
-          <input type="text" id="code-input" placeholder="000000" maxlength="6" class="flex-1 bg-black text-white text-xl font-bold uppercase tracking-[0.2em] px-4 py-3 rounded-2xl border border-[#2D1B1B] focus:border-[#DC2626] focus:outline-none transition-all text-center">
-          <button id="connect-btn" class="px-6 bg-red-600 hover:bg-red-500 font-bold text-xs uppercase tracking-widest rounded-2xl text-white transition-all hover:shadow-lg hover:shadow-red-950/40 cursor-pointer active:scale-95">
-            Link Dashboard
-          </button>
+        <!-- Option 1: Host Mode (Generate Pairing Code & Scan QR) -->
+        <div id="view-host" class="space-y-4">
+          <p class="text-[11px] text-white/55 leading-relaxed">
+            Click <strong class="text-white">Generate Code</strong> below to create a direct secure room. It displays a code and a scanable QR code for your mobile device.
+          </p>
+          
+          <div class="flex flex-col sm:flex-row items-center gap-6 bg-black/50 p-4 rounded-2xl border border-[#2D1B1B]">
+            <!-- Dynamic Code & Generate Button -->
+            <div class="flex-1 text-center sm:text-left space-y-2 w-full sm:w-auto">
+              <span class="text-[9px] font-black uppercase tracking-widest text-white/30 block">Mobile Pairing Code</span>
+              <div id="generated-code-display" class="text-3xl font-black font-mono tracking-widest text-[#DC2626] uppercase">------</div>
+              <button id="generate-code-btn" class="mt-2 w-full sm:w-auto px-4 py-2.5 bg-red-600 hover:bg-red-500 font-bold text-[9px] uppercase tracking-widest rounded-xl text-white transition-all cursor-pointer active:scale-95 hover:shadow-lg hover:shadow-red-950/40">
+                Generate Code
+              </button>
+            </div>
+            
+            <!-- Dynamic QR Code Container -->
+            <div class="w-28 h-28 bg-[#1C1110] border border-[#2D1B1B] p-2.5 rounded-2xl flex items-center justify-center relative shrink-0">
+              <div id="qr-loading" class="absolute inset-0 flex items-center justify-center text-[9px] text-white/30 uppercase font-black tracking-widest text-center px-2">
+                No Code
+              </div>
+              <img id="qr-image" class="w-full h-full object-contain rounded-lg hidden bg-white p-1" alt="Scanning QR">
+            </div>
+          </div>
+          
+          <div class="flex items-start gap-2 bg-red-600/5 border border-red-900/20 p-2.5 rounded-xl text-[10px] text-white/50 leading-relaxed">
+            <span class="text-red-500 font-bold">💡 Tip:</span>
+            <span>You can scan the QR code with your phone camera to open the game controller and pair instantly with zero typing!</span>
+          </div>
+        </div>
+
+        <!-- Option 2: Client Mode (Type Mobile Code) -->
+        <div id="view-client" class="space-y-4 hidden">
+          <p class="text-[11px] text-white/55 leading-relaxed">
+            Already have a pairing code generated on your mobile phone or elsewhere? Type the 6-digit Room Code to join:
+          </p>
+          
+          <div class="flex gap-3">
+            <input type="text" id="code-input" placeholder="000000" maxlength="6" class="flex-1 bg-black text-white text-xl font-bold uppercase tracking-[0.2em] px-4 py-3 rounded-2xl border border-[#2D1B1B] focus:border-[#DC2626] focus:outline-none transition-all text-center">
+            <button id="connect-btn" class="px-6 bg-red-600 hover:bg-red-500 font-bold text-xs uppercase tracking-widest rounded-2xl text-white transition-all hover:shadow-lg hover:shadow-red-950/40 cursor-pointer active:scale-95">
+              Link Dashboard
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1242,6 +1314,78 @@ class GamepadReceiverApp:
     const clearLogsBtn = document.getElementById('clear-logs-btn');
     const copyScriptBtn = document.getElementById('copy-script-btn');
 
+    // Tab buttons & views
+    const tabHostBtn = document.getElementById('tab-host-btn');
+    const tabClientBtn = document.getElementById('tab-client-btn');
+    const viewHost = document.getElementById('view-host');
+    const viewClient = document.getElementById('view-client');
+    const generateCodeBtn = document.getElementById('generate-code-btn');
+    const generatedCodeDisplay = document.getElementById('generated-code-display');
+    const qrImage = document.getElementById('qr-image');
+    const qrLoading = document.getElementById('qr-loading');
+
+    const SERVER_HTTP_URL = "${isHttps ? "https" : "http"}://${host}";
+
+    // Tab switching handlers
+    tabHostBtn.addEventListener('click', () => {
+      tabHostBtn.className = "px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg bg-red-600 text-white transition-all cursor-pointer";
+      tabClientBtn.className = "px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg text-white/50 hover:text-white transition-all cursor-pointer";
+      viewHost.classList.remove('hidden');
+      viewClient.classList.add('hidden');
+    });
+
+    tabClientBtn.addEventListener('click', () => {
+      tabClientBtn.className = "px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg bg-red-600 text-white transition-all cursor-pointer";
+      tabHostBtn.className = "px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-lg text-white/50 hover:text-white transition-all cursor-pointer";
+      viewClient.classList.remove('hidden');
+      viewHost.classList.add('hidden');
+    });
+
+    // Option 1: Auto code/QR generation handler
+    generateCodeBtn.addEventListener('click', async () => {
+      generateCodeBtn.disabled = true;
+      generateCodeBtn.textContent = "GENERATING...";
+      generatedCodeDisplay.textContent = "LOADING...";
+      qrLoading.classList.remove('hidden');
+      qrLoading.textContent = "CREATING...";
+      qrImage.classList.add('hidden');
+
+      try {
+        const response = await fetch(SERVER_HTTP_URL + "/api/rooms/create", { method: "POST" });
+        if (!response.ok) throw new Error("HTTP error " + response.status);
+        const data = await response.json();
+        const code = data.code;
+        
+        generatedCodeDisplay.textContent = code;
+        
+        // Point the QR code directly to the online gamepad controller url with the room parameter
+        const controllerUrl = SERVER_HTTP_URL + "/?room=" + code;
+        
+        // Use a fast public QR code generator API (e.g. goqr.me API or qrserver)
+        const qrApiUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=dc2626&bgcolor=ffffff&data=" + encodeURIComponent(controllerUrl);
+        
+        qrImage.src = qrApiUrl;
+        qrImage.onload = () => {
+          qrLoading.classList.add('hidden');
+          qrImage.classList.remove('hidden');
+        };
+        
+        generateCodeBtn.textContent = "RE-GENERATE";
+        generateCodeBtn.disabled = false;
+        
+        // Initiate the websocket connection as receiver
+        initiateWebSocketLink(code);
+        
+      } catch (err) {
+        console.error(err);
+        generatedCodeDisplay.textContent = "FAILED";
+        qrLoading.textContent = "ERROR";
+        generateCodeBtn.textContent = "RETRY";
+        generateCodeBtn.disabled = false;
+        logEvent("Failed to generate code from server. Make sure server is running and accessible.", "text-red-500 font-bold");
+      }
+    });
+
     // Visual indicators
     const buttonsToIndicators = {
       'A': document.getElementById('vis-A'),
@@ -1275,8 +1419,13 @@ class GamepadReceiverApp:
       logsContainer.innerHTML = '<div class="text-white/30">// System log cleared. Ready.</div>';
     });
 
+    // Option 2: Enter Code manually
     connectBtn.addEventListener('click', () => {
       const code = codeInput.value.trim().toUpperCase();
+      initiateWebSocketLink(code);
+    });
+
+    function initiateWebSocketLink(code) {
       if (!code || code.length !== 6) {
         alert("Please enter a valid 6-Digit Room Code.");
         return;
@@ -1369,7 +1518,7 @@ class GamepadReceiverApp:
       ws.onerror = (err) => {
         logEvent("Error: Socket connection failed.", "text-red-500 font-bold");
       };
-    });
+    }
 
     // Copy script feature
     const scriptCode = \`import asyncio
