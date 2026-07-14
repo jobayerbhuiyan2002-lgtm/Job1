@@ -40,12 +40,45 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  // Dynamic Room Code Generation Endpoint
+  app.post("/api/rooms/create", (req, res) => {
+    let code = "";
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const testCode = Math.floor(100000 + Math.random() * 900000).toString();
+      if (!rooms.has(testCode)) {
+        code = testCode;
+        break;
+      }
+    }
+    if (!code) {
+      return res.status(500).json({ error: "Failed to generate room code" });
+    }
+    rooms.set(code, {});
+    res.json({ code });
+  });
+
+  app.get("/api/rooms/create", (req, res) => {
+    let code = "";
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const testCode = Math.floor(100000 + Math.random() * 900000).toString();
+      if (!rooms.has(testCode)) {
+        code = testCode;
+        break;
+      }
+    }
+    if (!code) {
+      return res.status(500).json({ error: "Failed to generate room code" });
+    }
+    rooms.set(code, {});
+    res.json({ code });
+  });
+
   // Dynamic PC App Package Download
   app.get("/api/download/pc", async (req, res) => {
     try {
       const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
       const wsProtocol = isHttps ? "wss" : "ws";
-      const host = req.headers.host || `localhost:${PORT}`;
+      const host = (req.headers["x-forwarded-host"] as string) || req.headers.host || `localhost:${PORT}`;
       const serverUrl = `${wsProtocol}://${host}/ws`;
 
       const zip = new JSZip();
@@ -451,7 +484,7 @@ Happy Gaming! 🕹️`;
     try {
       const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
       const protocol = isHttps ? "https" : "http";
-      const host = req.headers.host || `localhost:${PORT}`;
+      const host = (req.headers["x-forwarded-host"] as string) || req.headers.host || `localhost:${PORT}`;
       const webUrl = `${protocol}://${host}`;
 
       const zip = new JSZip();
@@ -978,7 +1011,7 @@ Enjoy playing games with zero border distraction!`;
     try {
       const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
       const wsProtocol = isHttps ? "wss" : "ws";
-      const host = req.headers.host || `localhost:${PORT}`;
+      const host = (req.headers["x-forwarded-host"] as string) || req.headers.host || `localhost:${PORT}`;
       const wsUrl = `${wsProtocol}://${host}/ws`;
 
       const pythonCodeEscaped = `import asyncio
