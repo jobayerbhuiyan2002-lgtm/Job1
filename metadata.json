@@ -1,0 +1,6 @@
+{
+  "name": "Remote Gamepad",
+  "description": "A high-performance remote gamepad application connecting your phone and PC for seamless real-time gaming controls.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
